@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 
 from flask import Flask, jsonify, request
 
+# Flask entrypoint must be defined at module scope for Vercel.
+app = Flask(__name__)
+application = app
+handler = app
+
 
 # ============================================================
 # CONFIG
@@ -39,7 +44,6 @@ class GameInfo:
 
 settings = GameInfo()
 
-app = Flask(__name__)
 
 # Explicit Vercel Python entrypoint aliases.
 application = app
@@ -294,13 +298,15 @@ def home():
 <html>
 <head>
     <meta charset="UTF-8">
+    <meta name="application-name" content="Inferno Tag">
+    <meta property="og:title" content="Inferno Tag">
 
     <meta
         name="viewport"
         content="width=device-width, initial-scale=1.0"
     >
 
-    <title>Inferno Tag Backend</title>
+    <title>Inferno Tag</title>
 
     <style>
         * {
