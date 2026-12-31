@@ -296,7 +296,7 @@ def home():
         content="width=device-width, initial-scale=1.0"
     >
 
-    <title>Lixx Tag Backend</title>
+    <title>Inferno Tag Backend</title>
 
     <style>
         * {
@@ -582,7 +582,7 @@ def send_auth_webhook(
 
                     "footer": {
                         "text":
-                            "Lixx Tag Backend"
+                            "Inferno Tag Backend"
                     }
                 }
             ]
@@ -1241,22 +1241,22 @@ def titledata():
 
         "BundleBoardSign":
             "<color=#ff4141>"
-            "LIXX TAG"
+            "INFERNO TAG"
             "</color>",
 
         "BundleKioskButton":
             "<color=#ff4141>"
-            "LIXX TAG"
+            "INFERNO TAG"
             "</color>",
 
         "BundleKioskSign":
             "<color=#ff4141>"
-            "LIXX TAG"
+            "INFERNO TAG"
             "</color>",
 
         "BundleLargeSign":
             "<color=#ff4141>"
-            "LIXX TAG"
+            "INFERNO TAG"
             "</color>",
 
         "EmptyFlashbackText":
@@ -1276,34 +1276,28 @@ def titledata():
             "2024.09.20",
 
         "MOTD":
-            "<color=#FF5FC8>Welcome to Lixx Tag</color>\n"
+            "<color=#FF5FC8>Welcome to Inferno Tag!</color>\n"
             "\n"
-            "<color=#E27BFF>We are a Apk Method gtag copy with mods.</color>\n"
-            "<color=#C08CFF>Main founder is Lixx.</color>\n"
-            "\n"
-            "<color=#9AA0FF>Unborn made this backend skids.</color>\n"
-            "\n"
-            "<color=#5CA8FF>https://discord.gg/xXyVaupDRv</color>",
-
+            "<color=#E27BFF>Have fun, be respectful, and enjoy the game.</color>",
         "SeasonalStoreBoardSign":
             "<color=yellow>"
-            "LIXX TAG"
+            "INFERNO TAG"
             "</color>",
 
         "TOS_2024.09.20":
-            "https://lizz-tag-backend.vercel.app/",
+            settings.WebsiteUrl,
 
         "TOBAlreadyOwnCompTxt":
-            "LIXX TAG",
+            "INFERNO TAG",
 
         "TOBAlreadyOwnPurchaseBundle":
-            "LIXX TAG",
+            "INFERNO TAG",
 
         "TOBDefCompTxt":
-            "LIXX TAG",
+            "INFERNO TAG",
 
         "TOBDefPurchaseBtnDefTxt":
-            "LIXX TAG",
+            "INFERNO TAG",
 
         "UseLegacyIAP":
             False,
@@ -1756,7 +1750,7 @@ if __name__ == "__main__":
     )
 
     print(
-        "       LIXX TAG"
+        "       INFERNO TAG"
     )
 
     print(
@@ -1772,12 +1766,12 @@ if __name__ == "__main__":
     )
 
     print(
-        "TITLE ID: 423D0"
+        f"TITLE ID: {settings.TitleId}"
     )
 
     print(
         "WEBSITE: "
-        "https://lizz-tag-backend.vercel.app/"
+        settings.WebsiteUrl
     )
 
     print(
