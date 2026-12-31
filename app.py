@@ -41,6 +41,10 @@ settings = GameInfo()
 
 app = Flask(__name__)
 
+# Explicit Vercel Python entrypoint aliases.
+application = app
+handler = app
+
 
 # ============================================================
 # HELPERS
