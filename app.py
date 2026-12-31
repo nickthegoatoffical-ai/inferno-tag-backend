@@ -185,29 +185,32 @@ def ban_playfab(playfab_id, reason, hours=None):
 # DEVICE INTEGRITY CHECK (Meta platform integrity)
 # ============================================================
 
-# INTEGRITY_REQUIRED = "1" -> players WITHOUT a valid token are blocked
-# INTEGRITY_REQUIRED = "0" -> only players that send a bad token are blocked
-INTEGRITY_REQUIRED = os.getenv("INTEGRITY_REQUIRED", "0") == "1"
-
-# "1" also requires the app to be recognised by the Meta store
-INTEGRITY_REQUIRE_APP = os.getenv("INTEGRITY_REQUIRE_APP", "0") == "1"
+# Strict-by-default Meta attestation. These can be explicitly relaxed only
+# through Vercel environment variables when testing a development build.
+INTEGRITY_REQUIRED = os.getenv("INTEGRITY_REQUIRED", "1") == "1"
+INTEGRITY_REQUIRE_APP = os.getenv("INTEGRITY_REQUIRE_APP", "1") == "1"
+META_EXPECTED_PACKAGE_ID = os.getenv(
+    "META_EXPECTED_PACKAGE_ID", "com.Inferno.Inferno-Tag"
+).strip()
 
 
 def check_integrity(token):
-    """Returns (ok, reason, rooted). rooted is "Yes", "No" or "Unknown"."""
+    """Verify Meta's signed attestation response and enforce app/device claims."""
     if not token:
-        return (not INTEGRITY_REQUIRED, "No integrity token sent", "Unknown (no token)")
+        return (False, "No Meta integrity token sent", "Unknown (no token)")
+
+    if not settings.ApiKey:
+        return (False, "Meta API credential is not configured", "Unknown")
 
     try:
         res = requests.get(
             "https://graph.oculus.com/platform_integrity/verify",
-            params={
-                "token": token,
-                "access_token": settings.ApiKey
-            },
+            params={"token": token, "access_token": settings.ApiKey},
             timeout=10
         )
-        item = (res.json().get("data") or [{}])[0]
+        res.raise_for_status()
+        payload = res.json()
+        item = (payload.get("data") or [{}])[0]
     except Exception as error:
         print("Integrity verify error:", error)
         return (False, "Could not verify integrity token", "Unknown")
@@ -217,26 +220,55 @@ def check_integrity(token):
 
     try:
         claims = item.get("claims", "")
+        if not isinstance(claims, str) or not claims:
+            raise ValueError("Missing claims")
         claims += "=" * (-len(claims) % 4)
-        info = _json.loads(base64.b64decode(claims).decode("utf-8"))
+        info = _json.loads(base64.b64decode(claims, validate=True).decode("utf-8"))
     except Exception:
         return (False, "Unreadable integrity claims", "Unknown")
 
-    exp = (info.get("request_details") or {}).get("exp")
+    request_details = info.get("request_details") or {}
+    now = time.time()
+    exp = request_details.get("exp")
+    issued = request_details.get("timestamp") or request_details.get("iat")
+
+    # Missing or malformed time claims fail closed; tokens must be fresh.
     try:
-        if exp and int(exp) < time.time():
-            return (False, "Integrity token expired", "Unknown (expired token)")
-    except (TypeError, ValueError):
-        pass
+        if exp is None or int(exp) <= now:
+            return (False, "Integrity token expired or missing expiry", "Unknown")
+        if issued is None or abs(now - int(issued)) > 86400:
+            return (False, "Integrity token is too old or missing timestamp", "Unknown")
+    except (TypeError, ValueError, OverflowError):
+        return (False, "Invalid integrity token timestamps", "Unknown")
 
-    device = (info.get("device_state") or {}).get("device_integrity_state")
+    device_state = info.get("device_state") or {}
+    device = device_state.get("device_integrity_state")
     if device != "Advanced":
-        return (False, "Device integrity: " + str(device) + " (rooted / modified device)", "Yes (" + str(device) + ")")
+        return (
+            False,
+            "Device integrity: " + str(device) + " (device did not meet Advanced integrity)",
+            "Yes (" + str(device) + ")"
+        )
 
-    if INTEGRITY_REQUIRE_APP:
-        app_state = (info.get("app_state") or {}).get("app_integrity_state")
-        if app_state != "StoreRecognized":
-            return (False, "App integrity: " + str(app_state), "No")
+    app_state = info.get("app_state") or {}
+    app_integrity = app_state.get("app_integrity_state")
+    if INTEGRITY_REQUIRE_APP and app_integrity != "StoreRecognized":
+        return (False, "App integrity: " + str(app_integrity), "No")
+
+    reported_package = (
+        app_state.get("package_id")
+        or app_state.get("package_name")
+        or request_details.get("package_id")
+        or info.get("package_id")
+    )
+    if not META_EXPECTED_PACKAGE_ID:
+        return (False, "Expected application ID is not configured", "No")
+    if reported_package != META_EXPECTED_PACKAGE_ID:
+        return (
+            False,
+            "Application ID mismatch: " + str(reported_package),
+            "No"
+        )
 
     return (True, "ok", "No")
 
