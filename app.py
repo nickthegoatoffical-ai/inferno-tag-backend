@@ -1522,191 +1522,56 @@ def get_name():
 # PHOTON AUTH
 # ============================================================
 
-@app.route(
-    "/api/photon",
-    methods=["GET", "POST"]
-)
+@app.route("/api/photon", methods=["GET", "POST"])
 def photon_auth():
-
     data = get_json()
+    ticket = data.get("Ticket") or data.get("SessionTicket")
+    nonce = data.get("Nonce")
+    platform = data.get("Platform")
+    app_id = data.get("AppId") or data.get("AppID")
 
-    ticket = data.get(
-        "Ticket"
-    )
+    allowed_app_ids = {
+        settings.PhotonRealtimeAppId,
+        settings.PhotonVoiceAppId,
+    } - {""}
 
-    nonce = data.get(
-        "Nonce"
-    )
-
-    platform = data.get(
-        "Platform"
-    )
-
-    if not ticket:
-
-        return jsonify({
-
-            "resultCode":
-                2,
-
-            "message":
-                "Invalid token",
-
-            "userId":
-                None,
-
-            "nickname":
-                None
-
-        }), 400
-
-    user_id = ticket.split("-")[0]
-
-    if (
-        not user_id
-        or len(user_id) != 16
-    ):
-
-        return jsonify({
-
-            "resultCode":
-                2,
-
-            "message":
-                "Invalid token",
-
-            "userId":
-                None,
-
-            "nickname":
-                None
-
-        }), 400
-
-    if (
-        platform
-        and platform != "Quest"
-    ):
-
-        return jsonify({
-
-            "Error":
-                "Bad request",
-
-            "Message":
-                "Invalid platform!"
-
-        }), 403
-
+    if not ticket or not isinstance(ticket, str):
+        return jsonify({"resultCode": 2, "message": "Invalid token", "userId": None, "nickname": None}), 400
+    if platform and platform != "Quest":
+        return jsonify({"Error": "Bad request", "Message": "Invalid platform!"}), 403
     if not nonce:
-
-        return jsonify({
-
-            "Error":
-                "Bad request",
-
-            "Message":
-                "Not Authenticated!"
-
-        }), 401
+        return jsonify({"Error": "Bad request", "Message": "Not Authenticated!"}), 401
+    if app_id and app_id not in allowed_app_ids:
+        return jsonify({"resultCode": 2, "message": "Unknown Photon application", "userId": None, "nickname": None}), 403
+    if not settings.SecretKey:
+        return jsonify({"resultCode": 0, "message": "PlayFab server credentials are not configured", "userId": None, "nickname": None}), 503
 
     try:
-
         response = requests.post(
-
-            playfab_url(
-                "Server/"
-                "GetUserAccountInfo"
-            ),
-
-            json={
-                "PlayFabId":
-                    user_id
-            },
-
-            headers=
-                settings.get_auth_headers(),
-
-            timeout=15
+            playfab_url("Server/AuthenticateSessionTicket"),
+            json={"SessionTicket": ticket},
+            headers=settings.get_auth_headers(),
+            timeout=15,
         )
+        payload = response.json()
+        if response.status_code != 200:
+            return jsonify({"resultCode": 2, "message": "Invalid or expired PlayFab session ticket", "userId": None, "nickname": None}), 401
 
-        if response.status_code == 200:
+        account_info = payload.get("UserInfo") or {}
+        user_id = account_info.get("PlayFabId")
+        if not user_id:
+            return jsonify({"resultCode": 2, "message": "Invalid PlayFab session ticket", "userId": None, "nickname": None}), 401
 
-            account_info = (
-                response
-                .json()
-                .get(
-                    "UserInfo",
-                    {}
-                )
-                .get(
-                    "UserAccountInfo",
-                    {}
-                )
-            )
-
-            nickname = account_info.get(
-                "Username"
-            )
-
-            return jsonify({
-
-                "resultCode":
-                    1,
-
-                "message":
-                    "Authenticated user "
-                    f"{user_id.lower()} "
-                    "title "
-                    f"{settings.TitleId.lower()}",
-
-                "userId":
-                    user_id.upper(),
-
-                "nickname":
-                    nickname
-
-            }), 200
-
+        nickname = account_info.get("TitleInfo", {}).get("DisplayName") or account_info.get("Username")
         return jsonify({
-
-            "resultCode":
-                0,
-
-            "message":
-                "Something went wrong",
-
-            "userId":
-                None,
-
-            "nickname":
-                None
-
-        }), 500
-
-    except requests.RequestException as error:
-
-        print(
-            "Photon error:",
-            error
-        )
-
-        return jsonify({
-
-            "resultCode":
-                0,
-
-            "message":
-                "Backend connection failed",
-
-            "userId":
-                None,
-
-            "nickname":
-                None
-
-        }), 502
-
+            "resultCode": 1,
+            "message": f"Authenticated user {user_id.lower()} title {settings.TitleId.lower()}",
+            "userId": user_id.upper(),
+            "nickname": nickname,
+        }), 200
+    except (requests.RequestException, ValueError) as error:
+        print("Photon auth error:", error)
+        return jsonify({"resultCode": 0, "message": "Authentication service unavailable", "userId": None, "nickname": None}), 502
 
 # ============================================================
 # ERROR HANDLERS
